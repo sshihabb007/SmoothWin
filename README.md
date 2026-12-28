@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="https://github.com/sshihabb007/SmoothWin/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
@@ -113,12 +113,12 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download either package from the [latest release](https://github.com/fursonek/smooth/releases/latest):
+Download either package from the [latest release](https://github.com/sshihabb007/SmoothWin/releases/latest):
 
-- **`Smooth-Setup-0.6.0-x64.exe` (installer)** — installs Smooth for your user account (no administrator prompt). Lets you
+- **`Smooth-Setup-0.6.1-x64.exe` (installer)** — installs Smooth for your user account (no administrator prompt). Lets you
   choose which features and whether Smooth Explorer are enabled, try Smooth without installing, or modify and remove it
   later from Windows *Installed apps* (`Smooth-Setup.exe` stays beside the installed copy).
-- **`Smooth-0.6.0-portable-x64.zip` (portable)** — unzip anywhere and run `smooth.exe` (or `smooth.exe --try`). Includes
+- **`Smooth-0.6.1-portable-x64.zip` (portable)** — unzip anywhere and run `smooth.exe` (or `smooth.exe --try`). Includes
   `smooth.exe`, `smooth-explorer.exe`, and `smooth-portable.txt`, which keeps settings, clipboard history, and Explorer
   state in a `data\` folder next to the programs instead of `%LOCALAPPDATA%\Smooth`.
 
@@ -169,7 +169,7 @@ else talks to the network only once you switch it on:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/sshihabb007/SmoothWin/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |

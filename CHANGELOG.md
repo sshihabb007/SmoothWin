@@ -3,6 +3,18 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.1
+
+### New
+
+- **Smooth Explorer (`smooth-explorer.exe`)**: Optional redesigned File Explorer and Recycle Bin companion process ported from WinRust, with tabs, tear-off windows, breadcrumbs, 6 view modes, folder sizes, inline and batch rename, Undo/Redo, built-in ZIP/7z/TAR/RAR support, Details pane, hover preview, local search, live Smooth theme sync, and a `Win+E` / default-folder toggle under Settings → Shortcuts across all 16 languages.
+- **Interactive GUI & CLI Setup Installer (`Smooth-Setup-0.6.1-x64.exe`)**: Per-user zero-UAC installer with visual feature cards for all 8 Smooth modules, per-feature options, custom install folder picker, 16-language selector, crash-safe file updates, owned-file tracking, Add/Remove Programs Modify & Uninstall integration, and `--try` preview mode.
+- **Portable Package (`Smooth-0.6.1-portable-x64.zip`)**: Self-contained archive with `smooth.exe`, `smooth-explorer.exe`, and `smooth-portable.txt`, storing all settings, clipboard history, and Explorer state inside `.\data\` instead of `%LOCALAPPDATA%\Smooth`.
+
+### Better
+
+- Self-update checks point to `sshihabb007/SmoothWin` releases with SHA-256 verification and GitHub build provenance attestations for the installer, portable ZIP, `smooth.exe`, and `smooth-explorer.exe`.
+
 ## 0.6.0
 
 ### New

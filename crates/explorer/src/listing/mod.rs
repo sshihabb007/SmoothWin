@@ -55,7 +55,11 @@ pub(crate) fn sort_rows(rows: &mut [Row], col: usize, asc: bool, by: Option<Grou
     fn key(r: &Row) -> &str {
         r.name.rsplit('\\').next().unwrap_or("")
     }
-    let mixed = !desk() && (mixed_marker().exists() || (col == 3 && smooth_explorer_common::reg::get_dword(r"HKCU\Software\WinRust\Enhancements", "MixedBySize").unwrap_or(0) != 0));
+    #[cfg(test)]
+    let mixed_by_size = false;
+    #[cfg(not(test))]
+    let mixed_by_size = col == 3 && smooth_explorer_common::reg::get_dword(r"HKCU\Software\WinRust\Enhancements", "MixedBySize").unwrap_or(0) != 0;
+    let mixed = !desk() && (mixed_marker().exists() || mixed_by_size);
     // by name first: each later sort keeps the order of the rows that are equal for it
     if col != 2 {
         sort_by(rows, asc || (1..=3).contains(&col), |r| name_key(key(r)));
@@ -113,7 +117,14 @@ pub(super) fn auto_sizes_marker() -> PathBuf {
 }
 
 pub(super) fn mixed_marker() -> PathBuf {
-    smooth_explorer_common::explorer_dir().join("folders-mixed")
+    #[cfg(test)]
+    {
+        std::env::temp_dir().join(format!("smooth-explorer-test-markers-{}", std::process::id())).join("folders-mixed")
+    }
+    #[cfg(not(test))]
+    {
+        smooth_explorer_common::explorer_dir().join("folders-mixed")
+    }
 }
 
 /// "Open .zip files with the default app" (the folder menu switch, #1788): the marker is absent by default, so a .zip opens like a folder.
