@@ -157,6 +157,10 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// Win+E opens Smooth Explorer instead of Windows Explorer.
+    pub explorer_key: bool,
+    /// Folders from Show in folder, disks and search open in Smooth Explorer when present.
+    pub explorer_default: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -313,6 +317,8 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            explorer_key: true,
+            explorer_default: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
@@ -552,6 +558,18 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
     }
+    #[test]
+    fn explorer_defaults_match_convention_and_repair_bad_values() {
+        let c = Config::parse("");
+        assert!(c.general.explorer_key && c.general.explorer_default);
+        let c = Config::parse("[general]\nclips_key = false\n");
+        assert!(!c.general.clips_key && c.general.explorer_key && c.general.explorer_default);
+        let mut c = Config::parse("[general]\nexplorer_key = \"yes\"\nexplorer_default = false\n");
+        assert!(c.general.explorer_key && !c.general.explorer_default);
+        c.general.explorer_key = false;
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+
     #[test]
     fn values_are_clamped() {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");

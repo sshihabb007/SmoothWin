@@ -221,6 +221,7 @@ pub enum Act {
     ScreenDay(i64),
     Url(String),
     Reveal(String),
+    OpenExplorer(Option<String>),
     Copy(String),
     Town(Town),
     Set(Change),

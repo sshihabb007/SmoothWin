@@ -363,7 +363,29 @@ impl App {
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
-                util::thread("open", move || util::reveal(&p));
+                let own = self.st.cfg.general.explorer_default;
+                util::thread("open", move || {
+                    if own {
+                        util::open_explorer(Some(&p), true);
+                    } else {
+                        util::reveal(&p);
+                    }
+                });
+            }
+            Act::OpenExplorer(p) => {
+                self.expect();
+                self.close(false);
+                let own = self.st.cfg.general.explorer_default;
+                util::thread("open", move || {
+                    if own {
+                        util::open_explorer(p.as_deref(), false);
+                    } else {
+                        match p {
+                            Some(path) => util::open(&path),
+                            None => util::run("explorer.exe", "", false),
+                        };
+                    }
+                });
             }
             Act::Copy(t) => {
                 if self.copy(&t) {
@@ -470,6 +492,9 @@ impl App {
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();
         self.close(false);
+        if !admin && id.eq_ignore_ascii_case(smooth_core::tasks::SMOOTH_EXPLORER) && self.st.app(&id).is_none() {
+            return util::thread("open", || util::open_explorer(None, false));
+        }
         self.starts(&id);
         util::thread("launch", move || {
             apps::launch(&id, admin);

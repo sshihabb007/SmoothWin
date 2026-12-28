@@ -23,6 +23,38 @@ const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
+const EXPLORER_EXE: &str = "smooth-explorer.exe";
+const SETUP_EXE: &str = "Smooth-Setup.exe";
+const INSTALLED_MANIFEST: &str = "installed.json";
+
+fn installed_size(smooth: &Path, explorer: &Path, setup: &Path) -> u32 {
+    let bytes: u64 = [smooth, explorer, setup].iter().map(|p| p.metadata().map_or(0, |m| m.len())).sum();
+    (bytes / 1024) as u32
+}
+
+fn uninstall_entry_commands(smooth: &Path, setup: &Path) -> (String, Option<String>) {
+    if setup.is_file() {
+        let setup_path = setup.to_string_lossy();
+        (format!("\"{setup_path}\" --uninstall"), Some(format!("\"{setup_path}\"")))
+    } else {
+        (format!("\"{}\" --uninstall", smooth.to_string_lossy()), None)
+    }
+}
+
+fn self_delete_cmd(dir: &Path) -> String {
+    let to = dir.join("smooth.exe");
+    let exp = dir.join(EXPLORER_EXE);
+    let setup = dir.join(SETUP_EXE);
+    let manifest = dir.join(INSTALLED_MANIFEST);
+    format!(
+        "/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & del /q \"{}\" & del /q \"{}\" & del /q \"{}\" & rmdir \"{}\"",
+        to.display(),
+        exp.display(),
+        setup.display(),
+        manifest.display(),
+        dir.display(),
+    )
+}
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -54,6 +86,9 @@ fn home() -> PathBuf {
 fn shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
 }
+fn explorer_shortcut() -> PathBuf {
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth Explorer.lnk")
+}
 
 /// Ask the running copy to leave, and wait until its file is free.
 fn stop(file: &Path) -> Done {
@@ -72,26 +107,38 @@ pub fn install() -> Done {
     // Shortcuts are written by a COM object.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
     let (from, to) = (exe(), home().join("smooth.exe"));
+    let (exp_from, exp_to) = (from.parent().map(|p| p.join(EXPLORER_EXE)), home().join(EXPLORER_EXE));
     if from != to {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
+        if let Some(src) = exp_from.filter(|p| p.is_file() && p != &exp_to) {
+            std::fs::copy(&src, &exp_to).map_err(wrong)?;
+        }
     }
+    let setup_to = home().join(SETUP_EXE);
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+    let size = installed_size(&to, &exp_to, &setup_to);
+    let (uninstall_cmd, modify_cmd) = uninstall_entry_commands(&to, &setup_to);
     for (k, v) in [
         ("DisplayName", APP),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
         ("Publisher", env!("CARGO_PKG_AUTHORS")),
         ("DisplayIcon", &path),
         ("InstallLocation", &home().to_string_lossy()),
-        ("UninstallString", &format!("\"{path}\" --uninstall")),
+        ("UninstallString", &uninstall_cmd),
     ] {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
-    for (k, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
-        util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, k, v)?;
+    util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size)?;
+    util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "NoRepair", 1)?;
+    if let Some(modify) = modify_cmd {
+        util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "ModifyPath", &modify)?;
+        util::reg_delete(HKEY_CURRENT_USER, REMOVE, "NoModify");
+    } else {
+        util::reg_delete(HKEY_CURRENT_USER, REMOVE, "ModifyPath");
+        util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "NoModify", 1)?;
     }
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
@@ -109,7 +156,7 @@ pub fn refresh() {
     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
         return;
     }
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+    let size = installed_size(&to, &home().join(EXPLORER_EXE), &home().join(SETUP_EXE));
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
 }
@@ -132,24 +179,29 @@ pub fn uninstall() -> Done {
     }
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
+    let _ = std::fs::remove_file(explorer_shortcut());
     crate::update::clean_beside(&to);
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
-    // A folder chosen by a variable may hold more than our files.
-    let ours = std::env::var_os("SMOOTH_HOME").is_none() && util::data_dir().exists();
+    // A folder chosen by a variable or portable marker may hold more than our files.
+    let ours = std::env::var_os("SMOOTH_HOME").filter(|p| !p.is_empty()).is_none() && !util::is_portable() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         let _ = std::fs::remove_dir_all(util::data_dir());
     } else if ours {
         smooth_core::store::forget(&util::data_dir());
     }
     ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
+    let dir = home();
+    for f in [dir.join(EXPLORER_EXE), dir.join(SETUP_EXE), dir.join(INSTALLED_MANIFEST)] {
+        let _ = std::fs::remove_file(f);
+    }
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
-        // this one file, and its folder if nothing else is in it.
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), home().display());
+        // only our own files, and the folder if nothing else is in it.
+        let line = self_delete_cmd(&dir);
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         let _ = std::fs::remove_file(&to);
-        let _ = std::fs::remove_dir(home());
+        let _ = std::fs::remove_dir(&dir);
     }
     Ok(())
 }
@@ -297,7 +349,7 @@ pub fn claude_line() {
 
 #[cfg(test)]
 mod tests {
-    use super::copy;
+    use super::{copy, self_delete_cmd, uninstall_entry_commands, INSTALLED_MANIFEST, SETUP_EXE};
     use std::path::Path;
 
     #[test]
@@ -313,5 +365,37 @@ mod tests {
         ] {
             assert_eq!(copy(own), None, "{own}");
         }
+    }
+
+    #[test]
+    fn uninstall_entry_preserves_modify_path_when_setup_exists() {
+        let dir = std::env::temp_dir().join(format!("smooth-install-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let smooth = dir.join("smooth.exe");
+        let setup = dir.join(SETUP_EXE);
+
+        let (uninst, modify) = uninstall_entry_commands(&smooth, &setup);
+        assert_eq!(uninst, format!("\"{}\" --uninstall", smooth.display()));
+        assert_eq!(modify, None);
+
+        std::fs::write(&setup, b"").unwrap();
+        let (uninst, modify) = uninstall_entry_commands(&smooth, &setup);
+        assert_eq!(uninst, format!("\"{}\" --uninstall", setup.display()));
+        assert_eq!(modify, Some(format!("\"{}\"", setup.display())));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn self_delete_command_removes_owned_files_only() {
+        let dir = Path::new(r"C:\Users\test\AppData\Local\Programs\Smooth");
+        let cmd = self_delete_cmd(dir);
+        assert!(cmd.contains(r#"del /q "C:\Users\test\AppData\Local\Programs\Smooth\smooth.exe""#));
+        assert!(cmd.contains(r#"del /q "C:\Users\test\AppData\Local\Programs\Smooth\smooth-explorer.exe""#));
+        assert!(cmd.contains(&format!(r#"del /q "C:\Users\test\AppData\Local\Programs\Smooth\{SETUP_EXE}""#)));
+        assert!(cmd.contains(&format!(r#"del /q "C:\Users\test\AppData\Local\Programs\Smooth\{INSTALLED_MANIFEST}""#)));
+        assert!(cmd.ends_with(r#"rmdir "C:\Users\test\AppData\Local\Programs\Smooth""#));
+        assert!(!cmd.contains("/s"));
     }
 }

@@ -497,6 +497,23 @@ pub fn call(c: Call) -> Option<u32> {
     }
 }
 
+pub fn notify_explorer_theme() {
+    unsafe extern "system" fn send(h: HWND, msg: LPARAM) -> BOOL {
+        let mut buf = [0u16; 32];
+        let n = unsafe { GetClassNameW(h, &mut buf) };
+        if n > 0 && String::from_utf16_lossy(&buf[..n as usize]) == "RustExplorer" {
+            let _ = unsafe { SendNotifyMessageW(h, msg.0 as u32, WPARAM(0), LPARAM(0)) };
+        }
+        BOOL(1)
+    }
+    unsafe {
+        let msg = RegisterWindowMessageW(w!("SmoothExplorerTheme"));
+        if msg != 0 {
+            let _ = EnumWindows(Some(send), LPARAM(msg as isize));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

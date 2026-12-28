@@ -1044,6 +1044,11 @@ impl App {
             Key::Win => toggle(self, What::Start, true),
             Key::Search => toggle(self, What::Start, false),
             Key::Clips => toggle(self, What::Clips, false),
+            Key::Explorer => {
+                self.expect();
+                self.close(false);
+                util::thread("open", || util::open_explorer(None, false));
+            }
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Notifications => {
@@ -1107,7 +1112,20 @@ impl App {
             VK_G => "ms-gamebar:",
             VK_I => "ms-settings:",
             VK_P => "DisplaySwitch.exe",
-            VK_E => "explorer.exe",
+            VK_E => {
+                let own = self.st.cfg.general.explorer_key;
+                if own {
+                    self.expect();
+                }
+                self.close(false);
+                return util::thread("open", move || {
+                    if own {
+                        util::open_explorer(None, false);
+                    } else {
+                        util::run("explorer.exe", "", false);
+                    }
+                });
+            }
             VK_R => {
                 self.close(false);
                 return util::thread("run", || {

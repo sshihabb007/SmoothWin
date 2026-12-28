@@ -125,7 +125,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let v = 1.0 - d.free as f32 / d.total.max(1) as f32;
                 ui.p.fill(b, 3.5, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
-                ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
+                let drive = format!("{}:\\", d.letter);
+                let act = if st.cfg.general.explorer_default { Act::OpenExplorer(Some(drive)) } else { Act::Url(drive) };
+                ui.spot(r, &name, 16.0, act);
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));

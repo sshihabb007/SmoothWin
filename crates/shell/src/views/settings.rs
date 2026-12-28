@@ -345,6 +345,8 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
+            l.toggle("Win+E", tr("Opens Smooth Explorer with tabs and search"), cfg.general.explorer_key, |c| c.general.explorer_key ^= true);
+            l.toggle(tr("Open folders in Smooth Explorer"), tr("Used for Show in folder, disks and search results"), cfg.general.explorer_default, |c| c.general.explorer_default ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -355,6 +357,7 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),
                 ("Win + Ctrl + V", tr("Sound")),
+                ("Win + E", tr("Smooth Explorer")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),

@@ -233,6 +233,7 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    explorer_theme: String,
     quit: bool,
 }
 
@@ -330,6 +331,7 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            explorer_theme: String::new(),
             quit: false,
         };
         a.tidy();
@@ -1198,6 +1200,19 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        for (id, name) in &mut self.st.names {
+            if smooth_core::tasks::is_smooth_explorer(id, id) {
+                *name = tr("Files").into();
+            }
+        }
+        self.sync_explorer_theme();
+    }
+    fn sync_explorer_theme(&mut self) {
+        let json = explorer_theme_json(self.st.pal, smooth_core::i18n::language_code(), !self.motion.reduced);
+        if json != self.explorer_theme && store::write_atomic(&file("explorer-theme.json"), json.as_bytes()).is_ok() {
+            self.explorer_theme = json;
+            win::notify_explorer_theme();
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1317,9 +1332,11 @@ impl App {
         keys::VOLUME.store(on && g.media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
+        let explorer = g.explorer_key;
         keys::CLIPS.store(on && clips, Relaxed);
+        keys::EXPLORER.store(on && explorer, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips) {
+        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips || explorer) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1417,7 +1434,9 @@ impl App {
         }
         let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
         for id in owner.values() {
-            if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
+            if smooth_core::tasks::is_smooth_explorer(id, id) && !st.apps.iter().any(|a| a.id == *id) {
+                st.names.insert(id.clone(), tr("Files").into());
+            } else if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));
                 jobs::describe(&self.link, id.clone());
             }
@@ -2134,7 +2153,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.explorer_key, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2261,9 +2280,42 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
     (listening && playing).then_some(incoming)
 }
 
+fn explorer_theme_json(pal: Palette, language: &str, motion: bool) -> String {
+    let over = |top: Color, base: Color| base.mix(top.alpha(1.0), top.a.clamp(0.0, 1.0)).hex();
+    serde_json::json!({
+        "dark": pal.dark,
+        "accent": pal.accent.hex(),
+        "bg": pal.solid.hex(),
+        "surface": over(pal.card, pal.solid),
+        "text": over(pal.text, pal.solid),
+        "dim": over(pal.dim, pal.solid),
+        "border": over(pal.line, pal.solid),
+        "language": language,
+        "motion": motion,
+        "corners": 8,
+    })
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explorer_theme_json_uses_expected_schema_and_opaque_hex() {
+        for dark in [true, false] {
+            let pal = Palette::new(dark, smooth_core::color::rgb(0x7aa2f7), 0.62);
+            let v: serde_json::Value = serde_json::from_str(&explorer_theme_json(pal, "de", !dark)).unwrap();
+            assert_eq!(v["dark"].as_bool(), Some(dark));
+            assert_eq!(v["language"].as_str(), Some("de"));
+            assert_eq!(v["motion"].as_bool(), Some(!dark));
+            assert_eq!(v["corners"].as_u64(), Some(8));
+            for key in ["accent", "bg", "surface", "text", "dim", "border"] {
+                let s = v[key].as_str().unwrap();
+                assert!(s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit()), "{key}: {s}");
+            }
+        }
+    }
 
     #[test]
     fn step_aside_survives_native_start_menu_until_focus_leaves() {
