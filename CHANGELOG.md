@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.2
+
+### New
+
+- **Image resolution and video length on filename hover**: Hovering over an image or video filename in Smooth Explorer now displays its resolution (`W × H`)—and for videos, its length (`MM:SS` / `H:MM:SS`)—alongside file type, size, and date modified in the hover tooltip. Reads EXIF and video orientation asynchronously in the background without triggering cloud-only OneDrive downloads or changing thumbnail hover previews.
+
 ## 0.6.1
 
 ### New

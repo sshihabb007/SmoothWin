@@ -406,7 +406,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smooth-compose"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-explorer"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "sevenz-rust2",
  "smooth-explorer-common",
@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-installer"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "miniz_oxide",
  "serde",
@@ -467,11 +467,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.6.1"
+version = "0.6.2"
 
 [[package]]
 name = "smooth-platform"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "smooth-core",
  "windows",
@@ -481,14 +481,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde_json",
  "smooth-compose",

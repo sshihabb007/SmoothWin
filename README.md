@@ -115,10 +115,10 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 Download either package from the [latest release](https://github.com/sshihabb007/SmoothWin/releases/latest):
 
-- **`Smooth-Setup-0.6.1-x64.exe` (installer)** — installs Smooth for your user account (no administrator prompt). Lets you
+- **`Smooth-Setup-0.6.2-x64.exe` (installer)** — installs Smooth for your user account (no administrator prompt). Lets you
   choose which features and whether Smooth Explorer are enabled, try Smooth without installing, or modify and remove it
   later from Windows *Installed apps* (`Smooth-Setup.exe` stays beside the installed copy).
-- **`Smooth-0.6.1-portable-x64.zip` (portable)** — unzip anywhere and run `smooth.exe` (or `smooth.exe --try`). Includes
+- **`Smooth-0.6.2-portable-x64.zip` (portable)** — unzip anywhere and run `smooth.exe` (or `smooth.exe --try`). Includes
   `smooth.exe`, `smooth-explorer.exe`, and `smooth-portable.txt`, which keeps settings, clipboard history, and Explorer
   state in a `data\` folder next to the programs instead of `%LOCALAPPDATA%\Smooth`.
 
