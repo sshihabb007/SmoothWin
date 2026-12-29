@@ -54,6 +54,7 @@ pub(crate) const WM_DROP_TRANSFER: u32 = WM_APP + 55; // OLE IDropTarget::Drop -
 
 pub(crate) const WM_SIZE_OPTIONS: u32 = WM_APP + 57; // another Explorer window changed the size cache settings
 pub(crate) const WM_SIZE_RESULTS: u32 = WM_APP + 58; // a batch of folder sizes is ready for this generation
+pub(crate) const WM_ITEM_TIP: u32 = WM_APP + 59; // media_meta worker -> list: wp = tip seq, lp = row index
 
 /// Typed handle for a `WM_APP` message whose `WPARAM` carries an owned `Box<T>`.
 pub(crate) struct Msg<T> {
@@ -345,6 +346,7 @@ mod tests {
             ("WM_THUMB_ICON", WM_THUMB_ICON),
             ("WM_SIZE_OPTIONS", WM_SIZE_OPTIONS),
             ("WM_SIZE_RESULTS", WM_SIZE_RESULTS),
+            ("WM_ITEM_TIP", WM_ITEM_TIP),
         ];
         let mut seen = HashSet::new();
         for &(name, id) in ids {

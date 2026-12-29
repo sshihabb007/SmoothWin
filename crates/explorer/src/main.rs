@@ -43,6 +43,7 @@ mod jobs;
 mod jump_list;
 mod labels;
 mod listing;
+mod media_meta;
 mod menu;
 mod menus;
 mod navigate;

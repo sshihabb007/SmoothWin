@@ -20,7 +20,7 @@ use windows_sys::Win32::{
     UI::{Controls::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
-use crate::wm::WM_IMAGE;
+use crate::wm::{WM_IMAGE, WM_ITEM_TIP};
 const SIZE: i32 = 400;
 
 #[derive(Clone)]
@@ -81,7 +81,7 @@ pub(crate) fn is_off() -> bool {
 }
 
 fn is_media(p: &Path) -> bool {
-    super::is_pic(p) || p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["mp4", "mkv", "avi", "mov", "wmv", "webm", "m4v", "mpg", "mpeg", "ts"].contains(&e.to_ascii_lowercase().as_str()))
+    super::is_pic(p) || crate::media_meta::is_video(p)
 }
 
 /// Whether the file is on this disk, or only in the cloud: reading it would download it (#134), but the cloud has a small picture of it.
@@ -310,6 +310,10 @@ unsafe extern "system" fn list_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id
             } else {
                 DeleteObject(lp as _);
             }
+            return 0;
+        }
+        WM_ITEM_TIP => {
+            crate::item_tip::on_meta_ready(h, wp, lp as usize);
             return 0;
         }
         // anything that moves or replaces the rows under the pointer

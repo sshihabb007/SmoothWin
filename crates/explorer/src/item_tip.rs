@@ -10,7 +10,7 @@ use crate::{
 use smooth_explorer_common::{style::ui_face, t};
 use std::{
     cell::{Cell, RefCell},
-    path::Path,
+    path::{Path, PathBuf},
     ptr,
 };
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::WindowsAndMessaging::*};
@@ -29,6 +29,9 @@ pub(crate) struct TipContent {
 thread_local! {
     static WND: Cell<isize> = const { Cell::new(0) };
     static CONTENT: RefCell<TipContent> = const { RefCell::new(TipContent { title: String::new(), details: String::new() }) };
+    static ACTIVE_ROW: Cell<isize> = const { Cell::new(-1) };
+    static ACTIVE_SEQ: Cell<usize> = const { Cell::new(0) };
+    static ANCHOR_PT: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
 }
 
 fn type_label() -> &'static str {
@@ -44,13 +47,19 @@ fn location_label() -> &'static str {
     t!("Расположение", "Location", ar: "الموقع", ja: "場所", pt: "Local", zh: "位置", es: "Ubicación", de: "Speicherort", fr: "Emplacement", tr: "Konum", tw: "位置", ko: "위치", uk: "Розташування", pl: "Lokalizacja")
 }
 
-pub(crate) fn format_item_tip(title: &str, kind: &str, size: Option<String>, modified: &str, location: Option<&str>) -> Option<TipContent> {
+pub(crate) fn format_item_tip(title: &str, kind: &str, resolution: Option<&str>, duration: Option<&str>, size: Option<String>, modified: &str, location: Option<&str>) -> Option<TipContent> {
     if title.is_empty() {
         return None;
     }
-    let mut lines = Vec::with_capacity(4);
+    let mut lines = Vec::with_capacity(6);
     if !kind.is_empty() {
         lines.push(format!("{}: {kind}", type_label()));
+    }
+    if let Some(res) = resolution.filter(|r| !r.is_empty()) {
+        lines.push(format!("{}: {res}", crate::media_meta::resolution_label()));
+    }
+    if let Some(dur) = duration.filter(|d| !d.is_empty()) {
+        lines.push(format!("{}: {dur}", crate::media_meta::duration_label()));
     }
     if let Some(s) = size.filter(|s| !s.is_empty()) {
         lines.push(format!("{}: {s}", size_label()));
@@ -64,7 +73,7 @@ pub(crate) fn format_item_tip(title: &str, kind: &str, size: Option<String>, mod
     Some(TipContent { title: title.to_string(), details: lines.join("\n") })
 }
 
-fn content_for_row(row: usize) -> Option<TipContent> {
+fn content_for_row(row: usize) -> Option<(TipContent, Option<(PathBuf, (u64, u64))>)> {
     ST.with(|c| {
         let st = c.try_borrow().ok()?;
         let r = st.rows.get(row)?;
@@ -82,15 +91,32 @@ fn content_for_row(row: usize) -> Option<TipContent> {
                 lines.push(format!("{}: {}", ui::free_label(), size_text(free)));
                 lines.push(format!("{}: {}", size_label(), size_text(total)));
             }
-            return Some(TipContent { title, details: lines.join("\n") });
+            return Some((TipContent { title, details: lines.join("\n") }, None));
         }
         let full_paths = ui::searching() || is_home(&st.dir);
         let title = display_label(&r.name, false, full_paths);
         let kind = type_text(&r.name, r.dir);
+        let mut resolution = None;
+        let mut duration = None;
+        let mut pending = None;
+        if !r.dir && !crate::in_zip() && !crate::sh::is_portable(&st.dir) {
+            let path = crate::exact::row_path(&st.dir, &r.name);
+            if crate::media_meta::is_media_with_dims(&path) {
+                let stamp = (r.size, r.time);
+                match crate::media_meta::get_cached(&path, stamp) {
+                    Some(Some(meta)) => {
+                        resolution = meta.dims.map(|(w, h)| crate::media_meta::format_resolution(w, h));
+                        duration = meta.duration_secs.map(crate::media_meta::format_duration);
+                    }
+                    Some(None) => {}
+                    None => pending = Some((path, stamp)),
+                }
+            }
+        }
         let size = (r.size != SIZE_UNKNOWN).then(|| size_text(r.size));
         let modified = date_text(r.shown_time());
         let loc = full_paths.then(|| Path::new(&r.name).parent().map(|p| p.to_string_lossy().into_owned())).flatten();
-        format_item_tip(&title, &kind, size, &modified, loc.as_deref())
+        format_item_tip(&title, &kind, resolution.as_deref(), duration.as_deref(), size, &modified, loc.as_deref()).map(|tip| (tip, pending))
     })
 }
 
@@ -139,17 +165,16 @@ unsafe fn measure_box(dc: HDC, text: &str, f: HFONT, max_w: i32) -> (i32, i32) {
 }
 
 pub(crate) unsafe fn hide() {
+    ACTIVE_ROW.set(-1);
+    ACTIVE_SEQ.set(ACTIVE_SEQ.get().wrapping_add(1));
+    crate::media_meta::cancel();
     let tw = WND.get() as HWND;
     if !tw.is_null() && IsWindowVisible(tw) != 0 {
         ShowWindow(tw, SW_HIDE);
     }
 }
 
-pub(crate) unsafe fn show_for_row(list: HWND, row: usize) {
-    let Some(content) = content_for_row(row) else {
-        hide();
-        return;
-    };
+unsafe fn paint_tip(list: HWND, content: TipContent, pt: (i32, i32)) {
     let tw = ensure_window(list);
     if tw.is_null() {
         return;
@@ -165,16 +190,47 @@ pub(crate) unsafe fn show_for_row(list: HWND, row: usize) {
     ReleaseDC(tw, dc);
     let bw = tw1.max(tw2) + sc(PAD_X * 2) + 2;
     let bh = th1 + (if th2 > 0 { sc(LINE_GAP) + th2 } else { 0 }) + sc(PAD_Y * 2) + 2;
-    let mut pt = POINT { x: 0, y: 0 };
-    GetCursorPos(&mut pt);
+    let p = POINT { x: pt.0, y: pt.1 };
     let mut mi: MONITORINFO = std::mem::zeroed();
     mi.cbSize = size_of::<MONITORINFO>() as u32;
-    let area = if GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 { mi.rcWork } else { rc(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    let (x, y) = place_tip((pt.x, pt.y), (bw, bh), area, (sc(14), sc(22)));
+    let area = if GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 { mi.rcWork } else { rc(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let (x, y) = place_tip(pt, (bw, bh), area, (sc(14), sc(22)));
     CONTENT.replace(content);
     SetWindowRgn(tw, CreateRoundRectRgn(0, 0, bw + 1, bh + 1, sc(8), sc(8)), 1);
     SetWindowPos(tw, HWND_TOPMOST, x, y, bw, bh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     InvalidateRect(tw, ptr::null(), 1);
+}
+
+pub(crate) unsafe fn show_for_row(list: HWND, row: usize) {
+    let Some((content, pending)) = content_for_row(row) else {
+        hide();
+        return;
+    };
+    let seq = ACTIVE_SEQ.get().wrapping_add(1);
+    ACTIVE_SEQ.set(seq);
+    ACTIVE_ROW.set(row as isize);
+    let mut pt = POINT { x: 0, y: 0 };
+    GetCursorPos(&mut pt);
+    ANCHOR_PT.set((pt.x, pt.y));
+    paint_tip(list, content, (pt.x, pt.y));
+    if let Some((path, stamp)) = pending {
+        crate::media_meta::request(seq, list, row, path, stamp);
+    }
+}
+
+pub(crate) unsafe fn on_meta_ready(list: HWND, seq: usize, row: usize) {
+    if seq != ACTIVE_SEQ.get() || ACTIVE_ROW.get() != row as isize {
+        return;
+    }
+    let tw = WND.get() as HWND;
+    if tw.is_null() || IsWindowVisible(tw) == 0 {
+        return;
+    }
+    let Some((content, _)) = content_for_row(row) else { return };
+    if CONTENT.with_borrow(|c| *c == content) {
+        return;
+    }
+    paint_tip(list, content, ANCHOR_PT.get());
 }
 
 unsafe extern "system" fn tip_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -221,18 +277,45 @@ mod tests {
     #[test]
     fn format_item_tip_keeps_full_untruncated_name_and_skips_empty_fields() {
         let long = "2020_06_14_02_05_IMG_0270_very_long_unbroken_filename.JPG";
-        let tip = format_item_tip(long, "JPG File", Some("2.34 MB".into()), "2020-06-14 02:05", None).unwrap();
+        let tip = format_item_tip(long, "JPG File", None, None, Some("2.34 MB".into()), "2020-06-14 02:05", None).unwrap();
         assert_eq!(tip.title, long);
         assert!(tip.details.contains("JPG File"));
         assert!(tip.details.contains("2.34 MB"));
         assert!(tip.details.contains("2020-06-14 02:05"));
         assert_eq!(tip.details.lines().count(), 3);
 
-        let folder = format_item_tip("ArtoriaRelease", "File folder", None, "", Some(r"D:\BackUp")).unwrap();
+        let folder = format_item_tip("ArtoriaRelease", "File folder", None, None, None, "", Some(r"D:\BackUp")).unwrap();
         assert_eq!(folder.title, "ArtoriaRelease");
         assert_eq!(folder.details.lines().count(), 2);
+        assert!(!folder.details.contains(crate::media_meta::resolution_label()));
+        assert!(!folder.details.contains(crate::media_meta::duration_label()));
         assert!(folder.details.contains(r"D:\BackUp"));
-        assert_eq!(format_item_tip("", "JPG File", None, "", None), None);
+        assert_eq!(format_item_tip("", "JPG File", None, None, None, "", None), None);
+    }
+
+    #[test]
+    fn format_item_tip_orders_image_resolution_and_video_length() {
+        let img = format_item_tip("photo.jpg", "JPG File", Some("1920 × 1080"), None, Some("1.50 MB".into()), "2025-01-02 03:04", None).unwrap();
+        let img_lines: Vec<&str> = img.details.lines().collect();
+        assert_eq!(img_lines.len(), 4);
+        assert_eq!(img_lines[0], format!("{}: JPG File", type_label()));
+        assert_eq!(img_lines[1], format!("{}: 1920 × 1080", crate::media_meta::resolution_label()));
+        assert_eq!(img_lines[2], format!("{}: 1.50 MB", size_label()));
+        assert_eq!(img_lines[3], format!("{}: 2025-01-02 03:04", modified_label()));
+
+        let vid = format_item_tip("clip.mp4", "MP4 File", Some("3840 × 2160"), Some("04:12"), Some("128 MB".into()), "2025-01-02 03:04", None).unwrap();
+        let vid_lines: Vec<&str> = vid.details.lines().collect();
+        assert_eq!(vid_lines.len(), 5);
+        assert_eq!(vid_lines[0], format!("{}: MP4 File", type_label()));
+        assert_eq!(vid_lines[1], format!("{}: 3840 × 2160", crate::media_meta::resolution_label()));
+        assert_eq!(vid_lines[2], format!("{}: 04:12", crate::media_meta::duration_label()));
+        assert_eq!(vid_lines[3], format!("{}: 128 MB", size_label()));
+        assert_eq!(vid_lines[4], format!("{}: 2025-01-02 03:04", modified_label()));
+
+        let empty_meta = format_item_tip("doc.txt", "Text Document", Some(""), Some(""), Some("12 KB".into()), "2025-01-02 03:04", None).unwrap();
+        assert_eq!(empty_meta.details.lines().count(), 3);
+        assert!(!empty_meta.details.contains(crate::media_meta::resolution_label()));
+        assert!(!empty_meta.details.contains(crate::media_meta::duration_label()));
     }
 
     #[test]
