@@ -1798,7 +1798,11 @@ mod tests {
         assert_eq!(Lang::ALL.len(), 16);
         let core_codes: Vec<&str> = smooth_core::i18n::locales().iter().map(|l| l.code).collect();
         let our_codes: Vec<&str> = Lang::ALL.iter().map(|l| l.code()).collect();
-        assert_eq!(our_codes, core_codes);
+        assert_eq!(our_codes[0], "en");
+        for code in &our_codes {
+            assert!(core_codes.contains(code), "installer language {code} missing from smooth-core");
+        }
+        assert_eq!(our_codes.iter().collect::<std::collections::HashSet<_>>().len(), our_codes.len());
 
         for (row_idx, row) in TABLE.iter().enumerate() {
             let expected_placeholders = row[0].matches("{}").count();

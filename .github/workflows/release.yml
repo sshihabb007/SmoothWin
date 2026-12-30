@@ -11,7 +11,14 @@ env:
 jobs:
   # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
   build:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, file: smooth.exe }
+          - { os: windows-11-arm, file: smooth-arm64.exe }
+    runs-on: ${{ matrix.os }}
+    # Nobody waits for a version because the one for ARM64 did not work out.
+    continue-on-error: ${{ matrix.file != 'smooth.exe' }}
     permissions:
       contents: read
     defaults:
@@ -29,22 +36,45 @@ jobs:
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
-      - name: Build release binaries, portable ZIP, and GUI installer
+      - name: Build release binaries, portable ZIP, and GUI installer (x64)
+        if: matrix.file == 'smooth.exe'
         shell: pwsh
         run: ./scripts/build-dist.ps1
+      - name: Build release binary (ARM64)
+        if: matrix.file != 'smooth.exe'
+        run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
         run: |
           v="${TAG#v}"
-          test "$(dist/smooth.exe --version | tr -d '\r')" = "Smooth $v"
-          test "$(dist/smooth-explorer.exe --version | tr -d '\r')" = "smooth-explorer $v"
-          test "$(dist/Smooth-Setup-${v}-x64.exe --version | tr -d '\r')" = "Smooth Setup $v"
-      - run: |
+          if [ "$FILE" = "smooth.exe" ]; then
+            test "$(dist/smooth.exe --version | tr -d '\r')" = "Smooth $v"
+            test "$(dist/smooth-explorer.exe --version | tr -d '\r')" = "smooth-explorer $v"
+            test "$(dist/Smooth-Setup-${v}-x64.exe --version | tr -d '\r')" = "Smooth Setup $v"
+          else
+            test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $v"
+          fi
+        env:
+          FILE: ${{ matrix.file }}
+      - name: It starts on a fresh Windows, without the Visual C++ runtime
+        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
+      - name: Stage release files
+        run: |
           v="${TAG#v}"
           mkdir out
-          cp "dist/Smooth-Setup-${v}-x64.exe" "dist/Smooth-${v}-portable-x64.zip" dist/smooth.exe dist/smooth-explorer.exe dist/SHA256SUMS.txt notes.md out/
+          if [ "$FILE" = "smooth.exe" ]; then
+            cp "dist/Smooth-Setup-${v}-x64.exe" "dist/Smooth-${v}-portable-x64.zip" dist/smooth.exe dist/smooth-explorer.exe notes.md out/
+            cd out
+            sha256sum -t "Smooth-Setup-${v}-x64.exe" "Smooth-${v}-portable-x64.zip" smooth.exe smooth-explorer.exe > smooth.exe.sha256
+          else
+            cp target/release/smooth.exe "out/$FILE"
+            cd out
+            sha256sum -t "$FILE" > "$FILE.sha256"
+          fi
+        env:
+          FILE: ${{ matrix.file }}
       - uses: actions/upload-artifact@v4
         with:
-          name: release
+          name: release-${{ matrix.file }}
           path: out
           if-no-files-found: error
 
@@ -65,9 +95,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: out
-      - run: sha256sum --check --strict SHA256SUMS.txt
+      - run: cat smooth*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
       - name: Attest build provenance
         uses: actions/attest@v4
@@ -75,22 +106,22 @@ jobs:
           subject-path: |
             out/Smooth-Setup-*-x64.exe
             out/Smooth-*-portable-x64.zip
-            out/smooth.exe
-            out/smooth-explorer.exe
-      # Running copies look for smooth.exe by name and compare it with the digest GitHub keeps.
-      - run: |
-          v="${TAG#v}"
-          gh release create "$TAG" \
-            "out/Smooth-Setup-${v}-x64.exe" \
-            "out/Smooth-${v}-portable-x64.zip" \
-            out/smooth.exe \
-            out/smooth-explorer.exe \
-            out/SHA256SUMS.txt \
-            --verify-tag \
-            --title "SmoothWin ${v}" \
-            --notes-file out/notes.md
+            out/smooth*.exe
+      # Running copies look for the file with the name for their processor, and compare it with the sum GitHub keeps.
+      # When a build that failed is run again, the version is out already and only gets the missing file.
+      - id: release
+        run: |
+          shopt -s nullglob
+          files=(out/Smooth-Setup-*-x64.exe out/Smooth-*-portable-x64.zip out/smooth*.exe out/SHA256SUMS.txt)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "SmoothWin ${TAG#v}" --notes-file out/notes.md
+            echo new=true >> "$GITHUB_OUTPUT"
+          fi
       # The version is out by now, so a Discord that does not answer must not make this look like a failure.
       - name: Tell the Discord server
+        if: steps.release.outputs.new == 'true'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
