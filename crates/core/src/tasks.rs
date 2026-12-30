@@ -2,12 +2,6 @@
 
 /// The app that is also the desktop.
 pub const EXPLORER: &str = "Microsoft.Windows.Explorer";
-/// Companion file explorer shipped beside `smooth.exe`.
-pub const SMOOTH_EXPLORER: &str = "Smooth.Explorer";
-
-pub fn is_smooth_explorer(aumid: &str, exe: &str) -> bool {
-    aumid.eq_ignore_ascii_case(SMOOTH_EXPLORER) || exe.to_ascii_lowercase().ends_with("\\smooth-explorer.exe")
-}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Task {
@@ -225,11 +219,6 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
     }
     if exe.is_empty() {
         return None;
-    }
-    if exe.to_ascii_lowercase().ends_with("\\smooth-explorer.exe") {
-        if let Some(i) = apps.iter().position(|a| same(a.0, SMOOTH_EXPLORER)) {
-            return Some(i);
-        }
     }
     // Folder windows do not say whose they are.
     if exe.to_lowercase().ends_with("\\explorer.exe") {
@@ -786,16 +775,5 @@ mod tests {
         assert_eq!(match_app("", r"C:\L\Discord\app-1.0\Tool.exe", &apps), None);
         assert_eq!(match_app("Unknown", r"C:\L\tool.exe", &apps), None);
         assert_eq!(match_app("", "", &[("a", "")]), None);
-    }
-
-    #[test]
-    fn smooth_explorer_stays_separate_from_windows_explorer() {
-        let apps = [("Microsoft.Windows.Explorer", r"C:\Windows\explorer.exe"), ("Smooth.Explorer", r"C:\Apps\smooth-explorer.exe")];
-        assert_eq!(match_app("Smooth.Explorer", "", &apps), Some(1));
-        assert_eq!(match_app("", r"C:\Other\Smooth-Explorer.EXE", &apps), Some(1));
-        assert_eq!(match_app("", r"C:\Windows\Explorer.EXE", &apps), Some(0));
-        assert!(is_smooth_explorer("smooth.explorer", ""));
-        assert!(is_smooth_explorer("", r"C:\Apps\smooth-explorer.exe"));
-        assert!(!is_smooth_explorer("Microsoft.Windows.Explorer", r"C:\Windows\explorer.exe"));
     }
 }

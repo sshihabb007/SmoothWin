@@ -479,7 +479,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.shots",
             "alerts.downloads",
         ],
-        Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key", "general.explorer_key", "general.explorer_default", "general.search_key", "switcher.same_app"],
+        Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key", "general.search_key", "switcher.same_app"],
         Page::Ai => &["ai.t3", "ai.claude", "ai.codex", "ai.ask_claude", "ai.ask_codex", "ai.orca", "ai.number", "ai.both", "ai.count", "ai.detail", "ai.grouped", "ai.warn"],
         Page::Feeds => &["weather.units", "weather.air"],
         Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.forget_days", "feeds.remember"],
@@ -1163,8 +1163,6 @@ fn keys(l: &mut List) {
     l.toggle("Win+V", if cfg.feeds.clipboard { tr("What you copied, with pictures and a search") } else { tr("Needs “Remember what I copy”, under Privacy") }, cfg.general.clips_key, |c| {
         c.general.clips_key ^= true
     });
-    l.toggle("Win+E", tr("Opens Smooth Explorer with tabs and search"), cfg.general.explorer_key, |c| c.general.explorer_key ^= true);
-    l.toggle(tr("Open folders in Smooth Explorer"), tr("Used for Show in folder, disks and search results"), cfg.general.explorer_default, |c| c.general.explorer_default ^= true);
     if cfg.general.win_key {
         l.toggle("Win+S", tr("Opens this search. Switched off, that of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
     }
@@ -1179,7 +1177,6 @@ fn keys(l: &mut List) {
         ("Win + B", tr("Apps in the background")),
         ("Win + V", tr("What you copied")),
         ("Win + Ctrl + V", tr("Sound")),
-        ("Win + E", tr("Smooth Explorer")),
         ("Alt + Tab", tr("Switch windows")),
         ("Ctrl + ↵", tr("Open a result as administrator")),
         ("Esc", tr("Close")),

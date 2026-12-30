@@ -1,0 +1,162 @@
+name: smoothwin-release
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+env:
+  TAG: ${{ github.ref_name }}
+  SMOOTH_REPO: sshihabb007/SmoothWin
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, file: smooth.exe }
+          - { os: windows-11-arm, file: smooth-arm64.exe }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.file != 'smooth.exe' }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify version matches tag and changelog
+        run: |
+          v="${TAG#v}"
+          grep -qx "version = \"$v\"" Cargo.toml
+          grep -qx "version = \"$v\"" smoothwin/installer/Cargo.toml
+          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.smoothwin.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+
+      - name: Install stable Rust toolchain
+        run: rustup update stable --no-self-update && rustup default stable
+
+      - name: Test root Smooth workspace (ARM64)
+        if: matrix.file != 'smooth.exe'
+        run: cargo test --workspace --locked
+
+      - name: Test root Smooth, standalone installer, and patched WinRust companions (x64)
+        if: matrix.file == 'smooth.exe'
+        shell: pwsh
+        run: ./scripts/sync-upstreams.ps1 -SkipSmooth -SkipWinRust -Test
+
+      - name: Build x64 Smooth, patched WinRust companions, portable ZIP, and GUI installer
+        if: matrix.file == 'smooth.exe'
+        shell: pwsh
+        run: ./scripts/build-dist.ps1
+
+      - name: Build ARM64 Smooth binary
+        if: matrix.file != 'smooth.exe'
+        run: cargo build --release --locked -p smooth-shell
+
+      - name: Verify binary versions and static CRT
+        run: |
+          v="${TAG#v}"
+          if [ "$FILE" = "smooth.exe" ]; then
+            test "$(dist/smooth.exe --version | tr -d '\r')" = "Smooth $v"
+            test "$(dist/Smooth-Setup-${v}-x64.exe --version | tr -d '\r')" = "Smooth Setup $v"
+            ! grep -aqi vcruntime140 dist/smooth.exe
+            ! grep -aqi vcruntime140 "dist/Smooth-Setup-${v}-x64.exe"
+          else
+            test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $v"
+            ! grep -aqi vcruntime140 target/release/smooth.exe
+          fi
+        env:
+          FILE: ${{ matrix.file }}
+
+      - name: Stage release artifacts
+        run: |
+          v="${TAG#v}"
+          mkdir -p out
+          if [ "$FILE" = "smooth.exe" ]; then
+            cp \
+              "dist/Smooth-Setup-${v}-x64.exe" \
+              "dist/Smooth-${v}-portable-x64.zip" \
+              dist/smooth.exe \
+              dist/rust-explorer.exe \
+              dist/rtaskmgr-win32.exe \
+              dist/photoview.exe \
+              dist/wiztree.exe \
+              dist/rs-du.exe \
+              dist/wintools.exe \
+              notes.md \
+              out/
+            cd out
+            sha256sum -t \
+              "Smooth-Setup-${v}-x64.exe" \
+              "Smooth-${v}-portable-x64.zip" \
+              smooth.exe \
+              rust-explorer.exe \
+              rtaskmgr-win32.exe \
+              photoview.exe \
+              wiztree.exe \
+              rs-du.exe \
+              wintools.exe \
+              > smooth.exe.sha256
+          else
+            cp target/release/smooth.exe "out/$FILE"
+            cd out
+            sha256sum -t "$FILE" > "$FILE.sha256"
+          fi
+        env:
+          FILE: ${{ matrix.file }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.file }}
+          path: out
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: out
+
+      - name: Combine and verify SHA-256 checksums
+        working-directory: out
+        run: cat smooth*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            out/Smooth-Setup-*-x64.exe
+            out/Smooth-*-portable-x64.zip
+            out/*.exe
+
+      - name: Publish GitHub release to sshihabb007/SmoothWin
+        id: release
+        run: |
+          shopt -s nullglob
+          files=(out/Smooth-Setup-*-x64.exe out/Smooth-*-portable-x64.zip out/*.exe out/SHA256SUMS.txt)
+          if gh release view "$TAG" --repo sshihabb007/SmoothWin > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --repo sshihabb007/SmoothWin --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --repo sshihabb007/SmoothWin --verify-tag --title "SmoothWin ${TAG#v}" --notes-file out/notes.md
+            echo new=true >> "$GITHUB_OUTPUT"
+          fi

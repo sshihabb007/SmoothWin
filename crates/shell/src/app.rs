@@ -13,7 +13,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::blink::{Blinks, REST};
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::Color;
 use smooth_core::config::{
     Agents, AppsAs, AppsOn, Backing, Config, Corner, DiskShows, Edge, Glass, GpuShows, Hide, Island, MotionSpeed, MotionStyle, Scrolling, Showing, Shows, StartButton, Symbol, TellOn, Theme, Tile,
 };
@@ -406,7 +406,6 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
-    explorer_theme: String,
     quit: bool,
 }
 
@@ -566,7 +565,6 @@ impl App {
             devices: Devices { watched: false, fresh: false, next: Instant::now() },
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
-            explorer_theme: String::new(),
             quit: false,
         };
         a.tidy();
@@ -2014,24 +2012,12 @@ impl App {
         };
         let round = cfg.bar.round_icons;
         self.st.colour(dark, accent);
-        for (id, name) in &mut self.st.names {
-            if smooth_core::tasks::is_smooth_explorer(id, id) {
-                *name = tr("Files").into();
-            }
-        }
-        self.sync_explorer_theme();
+        crate::smoothwin::sync_theme(self.st.pal);
         let dark = self.st.pal.dark;
         if (crate::icons::LIGHT.swap(!dark, Relaxed) == dark) | (crate::icons::ROUND.swap(round, Relaxed) != round) {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
         }
         self.tray_pictures();
-    }
-    fn sync_explorer_theme(&mut self) {
-        let json = explorer_theme_json(self.st.pal, smooth_core::i18n::language_code(), !self.motion.reduced);
-        if json != self.explorer_theme && store::write_atomic(&file("explorer-theme.json"), json.as_bytes()).is_ok() {
-            self.explorer_theme = json;
-            win::notify_explorer_theme();
-        }
     }
     /// Without transparency in Windows there is nothing to blur, and a contrast theme wants a plain background.
     fn solid(&self) -> bool {
@@ -2270,14 +2256,16 @@ impl App {
         keys::VOLUME.store(on && g.media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
-        let explorer = g.explorer_key;
+        let explorer = self.st.cfg.tools.chosen(smooth_core::config::Tool::Files).is_some();
+        let task_manager = self.st.cfg.tools.chosen(smooth_core::config::Tool::TaskManager).is_some();
         keys::CLIPS.store(on && clips, Relaxed);
         keys::EXPLORER.store(on && explorer, Relaxed);
+        keys::TASK_MANAGER.store(on && task_manager, Relaxed);
         keys::SEARCH.store(g.search_key, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
         let locks = self.st.cfg.pill.changes;
         keys::LOCKS.store(on && locks, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips || explorer || locks) {
+        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips || explorer || task_manager || locks) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2410,9 +2398,7 @@ impl App {
         }
         let left_out = smooth_core::tasks::left_out(all.iter().map(|(w, aside)| (owner[&w.hwnd].as_str(), *aside)));
         for id in owner.values() {
-            if smooth_core::tasks::is_smooth_explorer(id, id) && !st.apps.iter().any(|a| a.id == *id) {
-                st.names.insert(id.clone(), tr("Files").into());
-            } else if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
+            if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));
                 jobs::describe(&self.link, id.clone());
             }
@@ -3537,7 +3523,7 @@ impl App {
         let g = |c: &Config| {
             let g = &c.general;
             let hides: Vec<Hide> = self.st.displays.iter().map(|d| c.bar.hide_on(&d.key)).collect();
-            let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.explorer_key, g.search_key);
+            let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.search_key, c.tools.chosen(smooth_core::config::Tool::Files).is_some(), c.tools.chosen(smooth_core::config::Tool::TaskManager).is_some());
             (hides, g.replace_taskbar, keys, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.backing)
         };
         if g(&was) != g(&now) {
@@ -3784,42 +3770,9 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
     (listening && playing).then_some(incoming)
 }
 
-fn explorer_theme_json(pal: Palette, language: &str, motion: bool) -> String {
-    let over = |top: Color, base: Color| base.mix(top.alpha(1.0), top.a.clamp(0.0, 1.0)).hex();
-    serde_json::json!({
-        "dark": pal.dark,
-        "accent": pal.accent.hex(),
-        "bg": pal.solid.hex(),
-        "surface": over(pal.card, pal.solid),
-        "text": over(pal.text, pal.solid),
-        "dim": over(pal.dim, pal.solid),
-        "border": over(pal.line, pal.solid),
-        "language": language,
-        "motion": motion,
-        "corners": 8,
-    })
-    .to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn explorer_theme_json_uses_expected_schema_and_opaque_hex() {
-        for dark in [true, false] {
-            let pal = Palette::new(dark, smooth_core::color::rgb(0x7aa2f7), 0.62);
-            let v: serde_json::Value = serde_json::from_str(&explorer_theme_json(pal, "de", !dark)).unwrap();
-            assert_eq!(v["dark"].as_bool(), Some(dark));
-            assert_eq!(v["language"].as_str(), Some("de"));
-            assert_eq!(v["motion"].as_bool(), Some(!dark));
-            assert_eq!(v["corners"].as_u64(), Some(8));
-            for key in ["accent", "bg", "surface", "text", "dim", "border"] {
-                let s = v[key].as_str().unwrap();
-                assert!(s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit()), "{key}: {s}");
-            }
-        }
-    }
 
     #[test]
     fn a_bar_next_to_a_game_is_still_measured() {

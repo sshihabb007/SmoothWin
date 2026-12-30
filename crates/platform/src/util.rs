@@ -54,40 +54,9 @@ pub fn take(p: PWSTR) -> String {
     }
 }
 
-const PORTABLE_MARKER: &str = "smooth-portable.txt";
-
-fn portable_dir(exe_path: Option<&Path>) -> Option<PathBuf> {
-    let dir = exe_path?.parent().filter(|p| !p.as_os_str().is_empty())?;
-    dir.join(PORTABLE_MARKER).is_file().then(|| dir.join("data"))
-}
-
-fn is_portable_from(env_home: Option<PathBuf>, exe_path: Option<&Path>) -> bool {
-    env_home.filter(|p| !p.as_os_str().is_empty()).is_none() && portable_dir(exe_path).is_some()
-}
-
-/// Resolve the data folder: `SMOOTH_HOME`, `<exe_dir>\data` when `smooth-portable.txt` sits beside
-/// the executable, then `%LOCALAPPDATA%\Smooth` (falling back to the temp folder).
-pub fn resolve_data_dir(env_home: Option<PathBuf>, exe_path: Option<&Path>, local_app_data: Option<PathBuf>) -> PathBuf {
-    if let Some(p) = env_home.filter(|p| !p.as_os_str().is_empty()) {
-        return p;
-    }
-    if let Some(p) = portable_dir(exe_path) {
-        return p;
-    }
-    let base = local_app_data.filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(std::env::temp_dir);
-    base.join(smooth_core::APP)
-}
-
-/// True when `SMOOTH_HOME` is unset or empty and `<exe_dir>\smooth-portable.txt` exists.
-pub fn is_portable() -> bool {
-    let exe = std::env::current_exe().ok();
-    is_portable_from(std::env::var_os("SMOOTH_HOME").map(PathBuf::from), exe.as_deref())
-}
-
-/// `SMOOTH_HOME`, `<exe_dir>\data` in portable mode, or `%LOCALAPPDATA%\Smooth`.
+/// `%LOCALAPPDATA%\Smooth`, or `SMOOTH_HOME` for tests and portable use.
 pub fn data_dir() -> PathBuf {
-    let exe = std::env::current_exe().ok();
-    resolve_data_dir(std::env::var_os("SMOOTH_HOME").map(PathBuf::from), exe.as_deref(), std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+    crate::smoothwin::data_dir()
 }
 
 pub fn now() -> i64 {
@@ -522,36 +491,6 @@ fn for_dialogs() {
     }
 }
 
-pub fn explorer_exe() -> Option<PathBuf> {
-    let beside = std::env::current_exe().ok()?.parent()?.join("smooth-explorer.exe");
-    beside.is_file().then_some(beside)
-}
-
-pub fn open_explorer(path: Option<&str>, select: bool) {
-    let path = path.map(str::trim).filter(|p| !p.is_empty());
-    if let Some(exe) = explorer_exe() {
-        let mut cmd = std::process::Command::new(exe);
-        if let Some(p) = path {
-            if select {
-                let mut arg = std::ffi::OsString::from("/select,");
-                arg.push(p);
-                cmd.arg(arg);
-            } else {
-                cmd.arg(p);
-            }
-        }
-        if cmd.spawn().is_ok() {
-            return;
-        }
-    }
-    let args = match (path, select) {
-        (Some(p), true) => format!("/select,\"{p}\""),
-        (Some(p), false) => format!("\"{p}\""),
-        (None, _) => String::new(),
-    };
-    run(&explorer(), &args, false);
-}
-
 /// Bring a window to the front and give it the keyboard.
 pub fn foreground(w: HWND) {
     unsafe {
@@ -792,23 +731,6 @@ pub fn give_back() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    struct TempDir(PathBuf);
-    impl TempDir {
-        fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("smooth-platform-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn no_whole_drive_goes_to_the_recycle_bin() {
         assert!([r"C:\a.txt", r"D:\Old things\", r"\\server\share\a.txt"].iter().all(|f| super::can_go(f)));
@@ -850,39 +772,5 @@ mod tests {
     #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    }
-    #[test]
-    fn data_dir_prefers_smooth_home_over_portable_and_local_app_data() {
-        let tmp = TempDir::new("tier1");
-        std::fs::write(tmp.0.join(PORTABLE_MARKER), b"").unwrap();
-        let exe = tmp.0.join("smooth.exe");
-        let custom = PathBuf::from(r"C:\CustomSmoothHome");
-        let local = PathBuf::from(r"C:\Users\test\AppData\Local");
-        assert_eq!(resolve_data_dir(Some(custom.clone()), Some(&exe), Some(local)), custom);
-        assert!(!is_portable_from(Some(custom), Some(&exe)));
-    }
-    #[test]
-    fn data_dir_uses_portable_marker_when_smooth_home_unset_or_empty() {
-        let tmp = TempDir::new("tier2");
-        std::fs::write(tmp.0.join(PORTABLE_MARKER), b"").unwrap();
-        let exe = tmp.0.join("smooth.exe");
-        let local = PathBuf::from(r"C:\Users\test\AppData\Local");
-        assert_eq!(resolve_data_dir(None, Some(&exe), Some(local.clone())), tmp.0.join("data"));
-        assert!(is_portable_from(None, Some(&exe)));
-        assert_eq!(resolve_data_dir(Some(PathBuf::new()), Some(&exe), Some(local)), tmp.0.join("data"));
-        assert!(is_portable_from(Some(PathBuf::new()), Some(&exe)));
-    }
-    #[test]
-    fn data_dir_falls_back_to_local_app_data_then_temp_dir() {
-        let tmp = TempDir::new("tier3");
-        let exe = tmp.0.join("smooth.exe");
-        let local = PathBuf::from(r"C:\Users\test\AppData\Local");
-        assert_eq!(resolve_data_dir(None, Some(&exe), Some(local.clone())), local.join(smooth_core::APP));
-        assert!(!is_portable_from(None, Some(&exe)));
-        assert_eq!(resolve_data_dir(None, Some(&exe), None), std::env::temp_dir().join(smooth_core::APP));
-        assert_eq!(resolve_data_dir(None, Some(&exe), Some(PathBuf::new())), std::env::temp_dir().join(smooth_core::APP));
-        std::fs::create_dir(tmp.0.join(PORTABLE_MARKER)).unwrap();
-        assert_eq!(resolve_data_dir(None, Some(&exe), Some(local.clone())), local.join(smooth_core::APP));
-        assert!(!is_portable_from(None, Some(&exe)));
     }
 }

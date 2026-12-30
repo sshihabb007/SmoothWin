@@ -1,0 +1,8 @@
+[package]
+name = "embed-resource"
+version = "3.0.12"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Zero-dependency pure-Rust Windows .rc compiler shim for xwin/rust-lld builds without MSVC cl.exe/rc.exe"
+
+[workspace]

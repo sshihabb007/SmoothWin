@@ -2,3 +2,5 @@
 *.pdb
 /out/
 dist/
+smoothwin/target/
+.smoothwin-build/

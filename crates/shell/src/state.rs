@@ -378,7 +378,6 @@ pub enum Act {
     Terminal(bool),
     Url(String),
     Reveal(String),
-    OpenExplorer(Option<String>),
     /// Take a file off the list of those opened last. The file itself stays.
     Unlist(String),
     Copy(String),

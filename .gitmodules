@@ -1,0 +1,3 @@
+[submodule "vendor/winrust"]
+	path = vendor/winrust
+	url = https://github.com/HuhDept/WinRust.git

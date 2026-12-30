@@ -418,10 +418,6 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
-    /// Win+E opens Smooth Explorer instead of Windows Explorer.
-    pub explorer_key: bool,
-    /// Folders from Show in folder, disks and search open in Smooth Explorer when present.
-    pub explorer_default: bool,
     /// Win+S opens our search, not that of Windows.
     pub search_key: bool,
     pub clock: Clock,
@@ -1100,8 +1096,6 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
-            explorer_key: true,
-            explorer_default: true,
             search_key: true,
             clock: Clock::Auto,
             week: Week::Auto,
@@ -1887,17 +1881,6 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
-    }
-    #[test]
-    fn explorer_defaults_match_convention_and_repair_bad_values() {
-        let c = Config::parse("");
-        assert!(c.general.explorer_key && c.general.explorer_default);
-        let c = Config::parse("[general]\nclips_key = false\n");
-        assert!(!c.general.clips_key && c.general.explorer_key && c.general.explorer_default);
-        let mut c = Config::parse("[general]\nexplorer_key = \"yes\"\nexplorer_default = false\n");
-        assert!(c.general.explorer_key && !c.general.explorer_default);
-        c.general.explorer_key = false;
-        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]
     fn the_web_is_searched_with_what_was_chosen() {

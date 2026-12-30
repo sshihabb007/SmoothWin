@@ -1,0 +1,68 @@
+[workspace]
+
+[package]
+name = "smooth-installer"
+description = "Per-user interactive GUI and CLI installer for SmoothWin"
+version = "0.7.1"
+edition = "2024"
+rust-version = "1.91"
+license = "GPL-3.0-only"
+authors = ["Smooth contributors"]
+
+[[bin]]
+name = "smooth-installer"
+path = "src/main.rs"
+
+[dependencies]
+smooth-core = { path = "../../crates/core" }
+smooth-shapes = { path = "../../crates/shapes" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.9"
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+sha2 = "0.10.8"
+windows-core = "=0.62.2"
+windows = { version = "=0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Imaging",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+sha2 = "0.10.8"
+winresource = "0.1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
+
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 1
+panic = "unwind"
+strip = false
+incremental = true

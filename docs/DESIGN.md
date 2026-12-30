@@ -602,11 +602,7 @@ So two things have to stay as they are, because older versions rely on them: the
 
 ## Files
 
-Data lives in the first matching location:
-
-1. the folder in `SMOOTH_HOME` (when set and non-empty);
-2. `<exe_dir>\data` when `smooth-portable.txt` sits beside `smooth.exe` or `smooth-explorer.exe` (portable mode);
-3. `%LOCALAPPDATA%\Smooth` (falling back to the temp folder).
+In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 
 | | |
 |---|---|
@@ -618,38 +614,9 @@ Data lives in the first matching location:
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
 | `claude.json`, `claude-….json` | the last plan limits Claude Code reported, one file for each account |
-| `explorer-theme.json` | palette, language, and motion flags shared with `smooth-explorer.exe` |
-| `explorer` | Smooth Explorer state, tabs, pins, and settings |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
-
-## Companion File Explorer
-
-`smooth-explorer.exe` runs as a separate process beside `smooth.exe`, so a crash or hang in file browsing never affects the bar or taskbar
-recovery. Smooth stays usable without it: when absent (or when disabled under *Settings → Shortcuts*), `Win+E`, *Show in folder*, disk cards,
-and folder search results fall back to stock `explorer.exe`.
-
-- Windows carry `AppUserModelID = "Smooth.Explorer"`, keeping their taskbar button separate from `smooth.exe` and `Microsoft.Windows.Explorer`.
-- Whenever theme, accent, wallpaper palette, language, or reduced-motion state changes (and on startup), Smooth writes `explorer-theme.json`
-  atomically and sends the registered `SmoothExplorerTheme` message non-blockingly (`SendNotifyMessageW`) to top-level `RustExplorer` windows.
-- `smooth --explorer [path]` launches it directly without hiding the taskbar or starting the guard. `--install` copies it beside `smooth.exe`
-  when present and includes its size in `EstimatedSize`; `--uninstall` removes it.
-
-## Packaging and installer
-
-`scripts/build-dist.ps1` packages release builds into `dist\` together with `SHA256SUMS.txt`:
-
-- **Portable ZIP (`Smooth-<ver>-portable-x64.zip`)** — bundles `smooth.exe`, `smooth-explorer.exe`, an empty `smooth-portable.txt`,
-  and `README-PORTABLE.txt`. Both `smooth-platform` and `smooth-explorer-common` apply the same three-tier data-folder lookup
-  (`SMOOTH_HOME` → `<exe_dir>\data` when `smooth-portable.txt` is present → `%LOCALAPPDATA%\Smooth`), so a portable copy keeps
-  `config.toml`, `explorer-theme.json`, and `explorer\` together without touching `%LOCALAPPDATA%\Smooth`.
-- **Per-user installer (`Smooth-Setup-<ver>-x64.exe`, installed as `Smooth-Setup.exe`)** — built from `crates/installer` with
-  compressed `smooth.exe` and `smooth-explorer.exe` payloads verified by SHA-256 before writing. Runs `asInvoker` (no UAC), merges
-  only the chosen feature toggles into `config.toml`, tracks owned files in `installed.json` so uninstall never deletes unrelated files,
-  registers `ModifyPath` and `UninstallString` under `HKCU`, and supports trying Smooth in a temporary portable folder.
-- `smooth.exe --install` keeps `ModifyPath` intact whenever `Smooth-Setup.exe` sits beside the installed `smooth.exe`, and
-  `smooth.exe --uninstall` also removes `Smooth-Setup.exe` and `installed.json` if present.
 
 ## Trying things
 

@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/sshihabb007/SmoothWin/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
@@ -106,7 +106,6 @@ language is [a small change](CONTRIBUTING.md#languages).
 | <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>V</kbd> | volume of each app, and where the sound goes |
 | <kbd>Win</kbd>+<kbd>B</kbd> | focus the first notification-area icon in quick settings, or behind the arrow of the tray icons. Use the arrows to choose one and <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key to open its menu |
 | <kbd>Win</kbd>+<kbd>V</kbd> | what you copied; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies it without pasting, <kbd>Ctrl</kbd>+<kbd>P</kbd> keeps it, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows only pictures, texts or files |
-| <kbd>Win</kbd>+<kbd>E</kbd> | Smooth Explorer (`smooth-explorer.exe`, when present beside `smooth.exe`; falls back to Windows Explorer) |
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
 | wheel over the pill or the status | volume. *Settings → Bar → Mouse wheel over the bar* makes it switch virtual desktops instead, over every island |
 | middle click on an app | new window by default. Turn on *Settings → Apps and windows → Middle-click to close an app* to close all its windows instead |
@@ -164,32 +163,22 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download any package from the [latest release](https://github.com/sshihabb007/SmoothWin/releases/latest) (or `smooth-arm64.exe` for a PC with an ARM processor):
-
-- **`Smooth-Setup-0.7.1-x64.exe` (installer)** — installs Smooth for your user account (no administrator prompt). Lets you
-  choose which features and whether Smooth Explorer are enabled, try Smooth without installing, or modify and remove it
-  later from Windows *Installed apps* (`Smooth-Setup.exe` stays beside the installed copy).
-- **`Smooth-0.7.1-portable-x64.zip` (portable)** — unzip anywhere and run `smooth.exe` (or `smooth.exe --try`). Includes
-  `smooth.exe`, `smooth-explorer.exe`, and `smooth-portable.txt`, which keeps settings, clipboard history, and Explorer
-  state in a `data\` folder next to the programs instead of `%LOCALAPPDATA%\Smooth`.
-
-You can also run `smooth.exe` directly from the command line:
+Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest), or `smooth-arm64.exe` for a PC with
+an ARM processor. It is one file:
 
 ```
-smooth.exe --try             beside the Windows taskbar, no keys taken
-smooth.exe --explorer [path] open Smooth Explorer without touching the taskbar
-smooth.exe                   the real thing
-smooth.exe --install         copies it (and smooth-explorer.exe, if beside it) to your programs, with a shortcut
+smooth.exe --try        beside the Windows taskbar, no keys taken
+smooth.exe              the real thing
+smooth.exe --install    copies it to your programs, with a shortcut
 ```
 
 The last one is also a button under *Settings → General* while Smooth is not installed.
 
-The files are not signed, so Windows may warn about them the first time. To build them yourself, get [Rust](https://rustup.rs) and the
-Visual Studio C++ build tools, then run `cargo build --release` (outputs in `target\release`) or `.\scripts\build-dist.ps1`
-to build both the portable ZIP and `Smooth-Setup.exe` with `SHA256SUMS.txt` in `dist\`.
+The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the
+Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
 
 **If Microsoft Defender calls it a trojan**, first check that your file is the published one. In PowerShell, this should print the sum
-that the [release page](https://github.com/sshihabb007/SmoothWin/releases) shows next to the file:
+that the [release page](https://github.com/fursonek/smooth/releases) shows next to the file:
 
 ```
 (Get-FileHash .\smooth.exe -Algorithm SHA256).Hash
@@ -200,10 +189,9 @@ a [suspected false alarm](https://www.microsoft.com/wdsi/filesubmission), with t
 machine learning and not from a known virus, but only Microsoft can take the detection back. Please leave Defender switched on.
 
 From 0.6.0 on, each release also carries a proof that GitHub built it from this source:
-`gh attestation verify smooth.exe -R sshihabb007/SmoothWin`.
+`gh attestation verify smooth.exe -R fursonek/smooth`.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
-`SMOOTH_HOME` if set, otherwise `<folder>\data` when `smooth-portable.txt` sits beside the executable, otherwise
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand, and a change counts as soon as the file is saved. They are only deleted if you say so.
 *Settings → Privacy* writes the settings into a file for another PC, and reads them from one.
 
@@ -237,7 +225,7 @@ else talks to the network only once you switch it on:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/sshihabb007/SmoothWin/releases) |
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
 | Weather, and the air if you ask for it | what you type to find your town, then its coordinates (or those of where you are, to about a kilometre, if you choose that), to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
@@ -326,8 +314,6 @@ that one, because Google does not want other programs to.
 | [`crates/core`](crates/core) | everything decided without asking Windows; fully unit-tested |
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
 | [`crates/shell`](crates/shell) | the program |
-| [`crates/explorer`](crates/explorer) | optional companion file explorer (`smooth-explorer.exe`), run in its own process |
-| [`crates/installer`](crates/installer) | per-user GUI and CLI setup (`Smooth-Setup.exe`) |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
 The film and the banner above are code too: see [`film`](film).

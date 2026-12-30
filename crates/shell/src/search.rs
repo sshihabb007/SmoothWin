@@ -129,8 +129,7 @@ pub fn pins_changed(st: &mut State) {
 }
 pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let open = if f.folder { Act::OpenExplorer(Some(f.path.clone())) } else { Act::Url(f.path.clone()) };
-    let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, open, 60);
+    let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
     h
 }
@@ -475,14 +474,6 @@ mod tests {
     fn the_web_is_always_an_option() {
         assert!(results(&state(), "zzzz").iter().any(|h| matches!(&h.act, Act::Url(u) if u.contains("zzzz"))));
     }
-    #[test]
-    fn folder_hits_open_through_explorer_action() {
-        let folder = file_hit(&smooth_platform::files::Hit { name: "Docs".into(), path: r"C:\Docs".into(), folder: true });
-        assert!(matches!(folder.act, Act::OpenExplorer(Some(p)) if p == r"C:\Docs"));
-        let file = file_hit(&smooth_platform::files::Hit { name: "a.txt".into(), path: r"C:\a.txt".into(), folder: false });
-        assert!(matches!(file.act, Act::Url(p) if p == r"C:\a.txt"));
-    }
-
     #[test]
     fn refresh_drops_uninstalled_apps_and_keeps_files() {
         let mut st = state();

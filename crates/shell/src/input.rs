@@ -1811,7 +1811,14 @@ impl App {
             Key::Explorer => {
                 self.expect();
                 self.close(false);
-                util::thread("open", || util::open_explorer(None, false));
+                let tools = self.st.cfg.tools.clone();
+                util::thread("open", move || crate::acts::launch(&tools, &util::explorer()));
+            }
+            Key::TaskManager => {
+                self.expect();
+                self.close(false);
+                let tools = self.st.cfg.tools.clone();
+                util::thread("open", move || crate::acts::launch(&tools, &util::system("taskmgr.exe")));
             }
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
@@ -1886,14 +1893,7 @@ impl App {
             VK_G => "ms-gamebar:".into(),
             VK_I => "ms-settings:".into(),
             VK_P => util::system("DisplaySwitch.exe"),
-            VK_E => {
-                if self.st.cfg.general.explorer_key {
-                    self.expect();
-                    self.close(false);
-                    return util::thread("open", || util::open_explorer(None, false));
-                }
-                util::files()
-            }
+            VK_E => util::files(),
             VK_R => return self.run_dialog(),
             VK_D | VK_M => return self.show_desktop(),
             _ => return,

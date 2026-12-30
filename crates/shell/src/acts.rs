@@ -34,6 +34,9 @@ pub struct At {
 /// Open an address, a file or a program, or what stands in for it. Takes a while, so call it on its own thread.
 pub fn launch(tools: &Tools, target: &str) {
     vault::lend(target);
+    if crate::smoothwin::try_launch(tools, target) {
+        return;
+    }
     if let Some((t, words)) = Tool::of(target, std::path::Path::new(target).is_dir()) {
         // One that is gone leaves the work to Windows again.
         if let Some(p) = tools.chosen(t).filter(|p| std::path::Path::new(p).is_file()) {
@@ -681,31 +684,16 @@ impl App {
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
-                let own = self.st.cfg.general.explorer_default;
                 let tools = self.st.cfg.tools.clone();
                 // How to select a file is different in every program, so another one shows the folder.
                 util::thread("open", move || {
                     vault::lend(&p);
+                    if crate::smoothwin::try_reveal(&tools, &p) {
+                        return;
+                    }
                     match std::path::Path::new(&p).parent().and_then(|d| d.to_str()) {
                         Some(d) if tools.chosen(Tool::Files).is_some() => launch(&tools, d),
-                        _ if own => util::open_explorer(Some(&p), true),
                         _ => util::reveal(&p),
-                    }
-                });
-            }
-            Act::OpenExplorer(p) => {
-                self.expect();
-                self.close(false);
-                let own = self.st.cfg.general.explorer_default;
-                let tools = self.st.cfg.tools.clone();
-                util::thread("open", move || {
-                    if own {
-                        util::open_explorer(p.as_deref(), false);
-                    } else {
-                        match p {
-                            Some(path) => launch(&tools, &path),
-                            None => launch(&tools, &util::files()),
-                        }
                     }
                 });
             }
@@ -897,16 +885,13 @@ impl App {
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();
         self.close(false);
-        if !admin && id.eq_ignore_ascii_case(smooth_core::tasks::SMOOTH_EXPLORER) && self.st.app(&id).is_none() {
-            return util::thread("open", || util::open_explorer(None, false));
-        }
         self.starts(&id);
         let profile = self.st.profile(&id).cloned();
         util::thread("launch", move || {
             if let Some(p) = profile {
                 let (program, args) = p.start();
                 util::run(&program, &args, admin);
-            } else {
+            } else if admin || !crate::smoothwin::try_launch_app(&id) {
                 apps::launch(&id, admin);
             }
         });
